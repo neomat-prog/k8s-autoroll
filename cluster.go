@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -67,6 +68,20 @@ func (c *K8sCluster) Revisions(ctx context.Context, d Deployment) ([]Revision, e
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Number > out[j].Number })
 	return out, nil
+}
+
+// Rollback = kubectl rollout undo
+func (c *K8sCluster) Rollback(ctx context.Context, d Deployment, to Revision) error {
+	api := c.cs.AppsV1().Deployments(d.Namespace)
+	dep, err := api.Get(ctx, d.Name, metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	tmpl := *to.template.DeepCopy()
+	delete(tmpl.Labels, appsv1.DefaultDeploymentUniqueLabelKey)
+	dep.Spec.Template = tmpl
+	_, err = api.Update(ctx, dep, metav1.UpdateOptions{})
+	return err
 }
 
 func ownedBy(refs []metav1.OwnerReference, uid types.UID) bool {
